@@ -31,7 +31,8 @@ for this specific application in this session.**
 4. **Answer every field**, writing `postings/<dir>/application.md`: one line per field,
    `label | answer | source` where source is `profile`, `mega_resume`, `answers`, `stories`,
    `posting` or `ASK`.
-   - Contact fields: `sources/profile.md`. Resume upload: the posting's PDF (`file_upload`).
+   - Contact fields: `sources/profile.md`. Resume upload: the posting's PDF, by
+     `.claude/skills/apply/upload.md`.
    - Cover letter: **whenever the form offers one, optional or required**, run the `cover-letter`
      skill (`postings/<dir>/cover_letter.md`; reuse it if it exists). Paste the text into the cover
      letter text box when there is one (Greenhouse: "Enter manually"); if the form only takes a file,
@@ -48,20 +49,32 @@ for this specific application in this session.**
    - Anything not answerable from `sources/profile.md`, `sources/mega-resume.tex`, `sources/answers.md` or `sources/stories.md`:
      **ask the user**, all such questions at once, in one message. Save each answer that is reusable into `sources/profile.md` under the right heading through `.claude/skills/write-source.md`.
    - Never invent facts (dates, employers, degrees, authorization, salary).
-5. **Fill the form** in Chrome (`form_input`/`computer`; React selects need clicking the option).
+5. **Upload the resume first**, by `.claude/skills/apply/upload.md` (the form may parse it and
+   overwrite fields typed before it). Then **fill the form** in Chrome (`form_input`/`computer`; React selects need clicking the option).
    **Never press Enter in any form field, dropdown or input**: Enter can submit the form (it did,
    2026-10-04, OpenTable). Pick dropdown options by clicking the option, then re-read the field.
-   Upload the resume. Then re-read the form and confirm each field shows the intended value and the
+   A cover letter PDF goes in by the same `upload.md`. Then re-read the form and confirm each field shows the intended value and the
    upload shows the right filename (and the cover letter box holds the full letter, not truncated).
-6. **Stop for approval.** Show the user a compact summary: role, company, resume filename, and the table
-   from `application.md` (highlight `draft` and newly-answered rows), plus the full cover letter
-   text verbatim if there is one. Update `applications.md` to
+6. **Stop for approval.** Read `approval_style` in `config.local.json`; if it is missing, first ask
+   once: `How do you want to approve applications before they are submitted? each: the full
+   answer table per application; quick: one line per application, approved in one reply. You can
+   change it any time.` and save the answer (`each` or `quick`) to `config.local.json` (read it,
+   add the key, write the whole JSON back with 2-space indent, never deleting a key).
+   - `each`: show the user a compact summary: role, company, resume filename and upload state
+     (`uploaded` or `resume upload: manual (<reason>)`), and the table from `application.md`
+     (highlight `draft` and newly-answered rows), plus the full cover letter text verbatim if there is one.
+   - `quick`: one line, `<Company> – <title> | resume <uploaded|upload: manual (<reason>)> | <n>
+     drafted answers, cover letter <yes|no> (postings/<dir>/application.md)`; `ASK` fields are still
+     asked first. "show" prints the `each` summary.
+   Either way the user's OK is for this application, given now; a saved style is never an OK. Update `applications.md` to
    `ready`, unless the row is `outreach-only-ready`, `outreach-only-sent`, `in-conversation`, `no-response` or `closed`: then keep that status and
    add `form filled <date>, awaiting OK` to its Notes instead. Ask: "Submit? (ok / edits)".
 
 ## Phase 2: submit (on the user's "ok" only)
 
 1. Apply any edits the user gave; re-verify the changed fields.
+   Check the resume field still shows the PDF's filename; if it does not, run `upload.md` again,
+   and if that fails ask the user to attach it in the open tab before you submit.
 2. Click Submit. Handle what follows:
    - CAPTCHA: ask the user to solve it in the open tab, then continue.
    - Email verification code (Greenhouse sometimes sends one): ask the user for the code, enter it.
@@ -93,6 +106,10 @@ filled or submitted after a retry, or the user decides to skip it, add or update
 (reason `BLOCKED` / `FAILED` / `SKIPPED`, with what would unblock it under `Needs`, status `open`)
 and tell the user. The resume stays in the posting folder for a manual application.
 
+LinkedIn only (`posting.md` has `- Apply: LinkedIn only`, or the only apply route is LinkedIn's
+Easy Apply): never fill or submit Easy Apply. Stop after the resume → `BLOCKED`, Detail
+`EASY-APPLY <linkedin url>`, `Needs` "the user applies on LinkedIn by hand with <resume pdf path>".
+
 Workday: no usable saved login, if the user can't sign in now or skips it (`workday.md` section 3) → `BLOCKED`, Detail `NO-WORKDAY-LOGIN <tenant> <workday url>: ...`,
 `Needs` "the user signs in / creates the account at <tenant> and lets Chrome save the password";
 playbook failures → `FAILED` (see `workday.md`).
@@ -102,7 +119,8 @@ playbook failures → `FAILED` (see `workday.md`).
 When the prompt says you are a batch subagent (orchestrated by the `batch` skill): skip step 0 (the orchestrator has already pulled the sources), then run Phase 1
 steps 1–5 **without asking the user anything**, in your own Chrome tab only. Put every unanswerable field
 in `application.md` as `ASK` with the exact question and options, leave that field empty, and record
-the tab URL at the top of `application.md`. Workday postings follow `workday.md`: sign in through Chrome's autofill and fill up to the consent
+the tab URL at the top of `application.md`. The final report includes `resume upload: ok` or
+`resume upload: manual (<reason>)` (`upload.md` step 7). Workday postings follow `workday.md`: sign in through Chrome's autofill and fill up to the consent
 checkbox; only `NO-WORKDAY-LOGIN <tenant> <workday url>` (no usable saved login) or
 `NO-WORKDAY-HISTORY` (no `## Workday work history` in `sources/profile.md`) blocks. On any other site, if
 it needs an account login or sign-up, or a CAPTCHA blocks the form, stop and report it as a
@@ -112,8 +130,10 @@ report: posting dir, number of `ASK` fields, blockers. **Never submit in a batch
 ## Batch execute mode
 
 Run only when `application.md` contains `APPROVED <date>: submit`. Open the application in your own
-new tab (the earlier tab may be gone), fill it from the `application.md` table (which now holds
-The user's answers and edits, no `ASK` left; if one is left, stop and report it), upload the resume,
+new tab (the earlier tab may be gone), **upload the resume first** by `.claude/skills/apply/upload.md` (a new tab has no upload from the
+prepare run; check the filename shows; if `upload.md` ends in `UPLOAD-FAILED`, stop and reply
+`NEEDS USER: upload <pdf path> in <tab url>`, never submit without the resume), then fill it from the `application.md` table (which now holds
+The user's answers and edits, no `ASK` left; if one is left, stop and report it),
 paste or upload the cover letter from `cover_letter.md` (approved text, verbatim) if the table has one,
 re-verify every field, then run Phase 2 steps 2–4 (step 4 closes only the tabs this execute run
 opened; the orchestrator closes the prepare tab and updates `applications.md`; never write it in batch). CAPTCHA or email code → stop and reply

@@ -1,7 +1,7 @@
 ---
 name: scan-jobs
-description: Search the web for open job postings that match the targets in the user's profile (target roles, locations, target and priority companies) and write them as a CSV that /batch reads, deduplicated against applications.md, dlq.md, postings/ and earlier lists. Use when the user runs /scan-jobs or asks to find or scan for new postings.
-argument-hint: [--exclude <file.xlsx|file.csv|file.txt|dlq.md> ...]
+description: Search the web (and LinkedIn Jobs, when the user says yes for that run) for open job postings that match the targets in the user's profile (target roles, locations, target and priority companies) and write them as a CSV that /batch reads, deduplicated against applications.md, dlq.md, postings/ and earlier lists. Use when the user runs /scan-jobs or asks to find or scan for new postings.
+argument-hint: [--linkedin | --no-linkedin | --linkedin-only] [--exclude <file.xlsx|file.csv|file.txt|dlq.md> ...]
 ---
 
 # /scan-jobs — find new postings
@@ -26,7 +26,12 @@ user's external target lists; it doesn't replace them. It never applies and neve
      `\n## Job search\n- Target companies: <answer> (<first name>, <today>)\n- Priority companies: <answer> (<first name>, <today>)\n`.
    - `## Job search` exists but a line is `ASK`: ask, then replace each `ASK` line in its own
      `write-source.md` run, in sequence.
-3. **Search.** Read `templates/weekly-search-prompt.md` and follow these sections, found by
+2b. **LinkedIn this time?** `--linkedin` / `--linkedin-only` mean yes, `--no-linkedin` means no;
+   otherwise ask `Search LinkedIn Jobs too this time? It reads LinkedIn's job search in your
+   Chrome, at most 16 pages (yes / no)`. Append `<YYYY-MM-DD> <yes|no>` to `discovered/linkedin-log.md`
+   (create it, and `discovered/`, if missing) either way: `/job-shortlist` reads it to ask once a
+   week. Strip the three flags from `$ARGUMENTS` before step 4.
+3. **Search.** With `--linkedin-only`, skip this step. Read `templates/weekly-search-prompt.md` and follow these sections, found by
    heading, with its placeholders filled at run time: `## Target roles, in priority order` from
    `Target roles`; `## Target companies` and `## Priority companies` (with `### How priority status
    works` and `### Known board-access notes (from past runs)`) from `## Job search`;
@@ -39,6 +44,8 @@ user's external target lists; it doesn't replace them. It never applies and neve
    paragraph of `## Before you start`: they read or write the Excel file or the shortlist artifact.
    A posting with no verifiable posting URL is left out (dedupe is by URL). Keep a list of priority
    companies whose boards you could not read: they are `unreadable`, not "nothing found".
+3b. **LinkedIn** (only on a yes in step 2b): follow `.claude/skills/scan-jobs/linkedin.md`. If
+   Chrome or the extension is not available, say so and go on without LinkedIn.
 4. **Dedupe and write the CSV.** Write the postings, best first, to `<S>/scan-jobs/rows.json` as a
    JSON list of `{"company", "title", "location", "url"}` objects, one per posting, each with its
    posting URL. Run `python tools/discover.py --input <S>/scan-jobs/rows.json $ARGUMENTS` with no
@@ -46,7 +53,7 @@ user's external target lists; it doesn't replace them. It never applies and neve
    `applications.md`, `dlq.md`, `postings/*/posting.md`, earlier `discovered/*.csv` and any
    `--exclude` files, and writes `discovered/<date>.csv`. If it prints `no new postings`, say so
    (with its `skipped N rows` line, if it printed one, and the `unreadable` list, if any) and stop. If it exits non-zero, show its message and stop.
-5. **Report.** Read the CSV it names and show the count, its `skipped N rows` line if it printed
+5. **Report.** Read the CSV it names and show the count (and how many URLs are LinkedIn ones), its `skipped N rows` line if it printed
    one, and the first 15 rows (rank, company, title, location). List the `unreadable` priority
    companies so the user can check them by hand. Over 60 rows: say so, and suggest batching a
    slice (`--rows 1-40`) rather than the whole list, since every row costs a pre-screen and a

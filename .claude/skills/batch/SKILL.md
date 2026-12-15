@@ -72,6 +72,9 @@ column (e.g. `ok 0.96 (opus)`, `submitted (haiku→sonnet)`).
    **Threshold:** `--min-score N` if given, else `Score threshold` from `## Targeting`. Without
    `## Targeting`, `--min-score` is ignored and this message says so.
    `--min-score 0` turns off all skipping, `PAY-FLOOR` included.
+   **Approval style:** in `apply` mode or `outreach --apply`, if `config.local.json` has no
+   `approval_style`, ask in this same message the question in `/apply` Phase 1 step 6 and save
+   the answer there the same way. It shapes step 3.
 
 ## 1a. Pre-screen (every mode) — `haiku`, up to 4 subagents at a time, 5 postings each
 
@@ -84,7 +87,12 @@ the rest into chunks of 5 and launch background `general-purpose` subagents with
 > below, fetch it with the job site's public JSON API where there is one (Greenhouse:
 > `https://boards-api.greenhouse.io/v1/boards/<board>/jobs/<id>?questions=true`; Lever:
 > `https://api.lever.co/v0/postings/<company>/<id>`; Ashby: `https://api.ashbyhq.com/posting-api/job-board/<board>`),
-> else WebFetch. Do not use Chrome. Decide: CLOSED (404, "no longer available", expired),
+> else WebFetch. A LinkedIn job URL (`linkedin.com/jobs/view/<id>`): first search the web for the
+> same company and title on the company's careers site or its job board (Greenhouse, Lever, Ashby,
+> Workday, SmartRecruiters ...); when found and live, fetch and save that posting instead, with
+> `- URL: <its url>` and an extra `- LinkedIn: <linkedin url>` line. Not found: WebFetch the
+> LinkedIn page; if it reads, save it with `- URL: <linkedin url>` and a `- Apply: LinkedIn only`
+> line. Do not use Chrome. Decide: CLOSED (404, "no longer available", expired),
 > INELIGIBLE (the text excludes candidates based in any of `<eligible_regions>`; quote it), UNREADABLE (no
 > posting text after both methods), or LIVE. For each LIVE posting, create
 > `postings/<Company PascalCase>-<job id or short title slug>/posting.md` in the format of
@@ -179,7 +187,9 @@ posting). Later stages start only after a posting's review has reported, since i
 
 All subagents share the user's one Chrome window, so **never more than 2** run at once. This stage
 never opens LinkedIn: LinkedIn work is stage 2b, one posting at a time. In outreach-only mode there
-is no stage 2 (no form); go to stage 2b. Never run two postings of the same Workday tenant at once
+is no stage 2 (no form); go to stage 2b. A posting whose `posting.md` has `- Apply: LinkedIn only` gets no
+form subagent: dead-letter it `BLOCKED`, Detail `EASY-APPLY <linkedin url>`, Needs `the user applies
+on LinkedIn by hand with <resume pdf path>` (no Easy Apply automation, [ADR 0016](../../../knowledge/decisions/0016-optional-weekly-linkedin-job-search.md)). Never run two postings of the same Workday tenant at once
 (shared session and candidate profile); queue the second. For each posting
 with an ok resume, launch a background `general-purpose` subagent with `model: sonnet` (a failed
 fill escalates to `opus`):
@@ -190,7 +200,8 @@ fill escalates to `opus`):
 > The sources in `sources/` are already pulled; don't pull them again.
 > Load the `claude-in-chrome` skill first. Create your **own new tab** and use only that tab id;
 > never touch, navigate or close other tabs. Never click Submit/Send/Connect. Do not ask the user
-> anything. Final reply, at most 5 lines: posting dir, tab id and URL, number of ASK fields, blockers
+> anything. Final reply, at most 5 lines: posting dir, tab id and URL, number of ASK fields,
+> `resume upload: ok` or `resume upload: manual (<reason>)`, blockers
 > (e.g. needs an account login (non-Workday), NO-WORKDAY-LOGIN <tenant> <workday url>, CAPTCHA before the form, closed), outreach drafts path if any.
 > <outreach + apply only: the lines `Mode: outreach + apply` and `Application only`>
 
@@ -237,7 +248,8 @@ Write `batches/<id>/review.md` from the posting files (read only what the sheet 
 2. **Per posting** (numbered as in the manifest): company, title, resume PDF path, fill, the recruiter
    review line from `review.md` (`<first>/10 → final <final>/10`, its top still-open feedback line, or
    `not reviewed` for a reused resume), the score line from `score.md` (`<overall> | fit | pay | legit`, for a pay-floor miss `PAY-FLOOR | fit <f> | pay PAY-FLOOR | legit <tier>`; prefixed `override` when the posting came through a `--reason LOW-SCORE` retry or a `--min-score 0` URL override) and its real gaps, any contractor-wording note, the
-   changelog's gaps and "please sanity-check" lines (one line each), `draft` free-text answers
+   changelog's gaps and "please sanity-check" lines (one line each), `resume upload: manual
+   (<reason>)` when the prepare report said so (the execute run tries the upload again), `draft` free-text answers
    verbatim, posting-specific ASKs, blockers. For outreach: the shortlist (name, title, location, class, why)
    and each drafted message verbatim, existing connections first. For Workday postings: the tenant, the step the fill stopped on,
    the consent checkbox label quoted (or "no consent checkbox"), and the "After approval" rows;
@@ -269,6 +281,14 @@ parts, in this order:
    verbatim to OK or edit; then the new people for information only (they get connection requests at
    execute without approval; "skip <name>" drops one).
 
+**Quick approval** (`approval_style` `quick`): questions.txt parts 1, 2 and 5 stay as they are
+(`ASK` answers and existing-connection messages always need the user's words). Part 3 lists each
+drafted answer and cover letter by posting and path instead of pasting it, and part 4 is one line
+per application, `<n>. <Company> – <title> | score <s> | resume <uploaded|upload: manual> | <k>
+drafts`, followed by one empty `Answer:` line, with no suggested answer: a blank is not an OK
+(the user writes `ok all`, `ok 1-8, skip 3`, `show 4` or `edit 5: ...`; `show <n>` pastes that posting's drafts into a `questions-2.txt`). review.md keeps
+every full text either way.
+
 **Apply `sources/profile.md` first:** never ask a question it already answers or has a standing rule for
 (salary from the posted range, sponsorship by role location, relocation, start date, EEO, and so
 on). review.md is the reference with the full texts; questions.txt is the only thing the user fills in.
@@ -284,7 +304,8 @@ approved by silence or by an approval given for a different posting or an earlie
 
 ## 4. Record approvals
 
-Parse the user's reply. Save reusable answers to `sources/profile.md` through `.claude/skills/write-source.md`. For each posting, append to
+Parse the user's reply. In quick mode `ok all` approves every application listed in part 4 of
+this run's questions.txt, and nothing else (not a held, dead-lettered or later posting). Save reusable answers to `sources/profile.md` through `.claude/skills/write-source.md`. For each posting, append to
 `postings/<dir>/application.md`: `APPROVED <date>: submit` (with any edits applied to its answer
 table), and in `outreach.md` mark each approved person + message `APPROVED <date>`. Anything
 unclear → ask before recording.

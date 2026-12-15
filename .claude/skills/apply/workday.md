@@ -130,7 +130,9 @@ first).
   section 2 Enter-in-search exception.
 - Certifications, Languages (optional sections): Languages from `sources/profile.md` (bilingual / native →
   Fluent, intermediate → Intermediate). Certifications are search-only on most tenants: skip.
-- Resume/CV: upload the posting's tailored resume PDF (`file_upload`); confirm the filename shows.
+- Resume/CV: upload the posting's tailored resume PDF by `.claude/skills/apply/upload.md` steps
+  1–7 (here it does not overwrite the step's fields: Apply Manually skips Workday's resume
+  parsing, so its "Order" rule does not apply); confirm the filename shows.
 - Websites: LinkedIn and GitHub from `sources/profile.md` `## Contact`. Workday rejects
   `linkedin.com/in/...`: always type `https://www.linkedin.com/in/<handle>`.
 - Any field the section doesn't cover → `ASK`.

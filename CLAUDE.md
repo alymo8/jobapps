@@ -54,9 +54,17 @@ python -m py_compile tools/*.py                                  # CI runs this 
 
 ## Conventions
 
-- Never submit an application without the user's explicit OK. On LinkedIn, messages to the user's existing
+- Never submit an application without the user's explicit OK, given at the time for that application; no auto-submit mode.
+  `approval_style` in `config.local.json` (`each` / `quick`) sets only how it is asked: `quick` takes one reply
+  for a listed batch ([ADR 0015](knowledge/decisions/0015-approval-style-not-auto-submit.md)). On LinkedIn, messages to the user's existing
   connections and replies need the user's OK (names shown first); requests and messages to new people
   go out without it ([ADR 0005](knowledge/decisions/0005-linkedin-approval-only-for-existing-connections.md)).
+- Resume and cover letter uploads follow `.claude/skills/apply/upload.md`: resume first (forms parse it and
+  overwrite typed fields), hidden dropzone inputs, never the system file picker, filename checked; a failed
+  upload is reported as `resume upload: manual`, and an execute run never submits without the resume.
+- LinkedIn Jobs search is optional, asked each `/scan-jobs` run and once a week by `/job-shortlist`
+  (`.claude/skills/scan-jobs/linkedin.md`, [ADR 0016](knowledge/decisions/0016-optional-weekly-linkedin-job-search.md));
+  Easy Apply is never automated.
 - LinkedIn runs use one tab at a time, recycled every 8 page opens (`.claude/skills/linkedin-tab.md`,
   [ADR 0007](knowledge/decisions/0007-light-linkedin-runs.md)); `/batch` does LinkedIn work one posting at a time.
 - Everything written about the user must be truth-checked against the source files above.

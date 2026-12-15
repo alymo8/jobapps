@@ -65,9 +65,32 @@ def parse_rows(spec: str) -> set[int]:
     return out
 
 
+LINKEDIN_JOB_ID = re.compile(r"^/jobs/view/(?:[^/]*?-)?(\d+)/?$")
+
+
+def linkedin_job_id(url: str) -> str | None:
+    """The job id of a LinkedIn job URL (`/jobs/view/<id>`, `/jobs/view/<slug>-<id>`, or any
+    `/jobs/...` page with `currentJobId=<id>`); None for anything else."""
+    parts = urlsplit(url.strip())
+    host = parts.netloc.lower()
+    if not (host == "linkedin.com" or host.endswith(".linkedin.com")):
+        return None
+    m = LINKEDIN_JOB_ID.match(parts.path)
+    if m:
+        return m.group(1)
+    if parts.path.startswith("/jobs/"):
+        job = dict(parse_qsl(parts.query)).get("currentJobId", "")
+        return job if job.isdigit() else None
+    return None
+
+
 def normalize_url(url: str) -> str:
     """Comparison key for a posting URL: https, lowercase host without `www.`, no fragment, no
-    trailing slash, and no query string except `gh_jid` (Greenhouse job ids on career pages)."""
+    trailing slash, and no query string except `gh_jid` (Greenhouse job ids on career pages).
+    LinkedIn job URLs, of any form or country subdomain, become `linkedin.com/jobs/view/<id>`."""
+    job = linkedin_job_id(url)
+    if job:
+        return f"https://linkedin.com/jobs/view/{job}"
     parts = urlsplit(url.strip())
     host = parts.netloc.lower().removeprefix("www.")
     query = urlencode([(k, v) for k, v in parse_qsl(parts.query) if k == "gh_jid"])

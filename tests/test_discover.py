@@ -115,6 +115,36 @@ class DiscoverTest(unittest.TestCase):
         self.assertEqual(len(got), 1)
         self.assertEqual(got[0]["title"], "First")
 
+    def test_linkedin_url_variants_dedupe(self):
+        self.run_rows(p("https://www.linkedin.com/jobs/view/4012345678/?refId=a"),
+                      p("https://www.linkedin.com/jobs/search/?currentJobId=4012345678"))
+        self.assertEqual(len(rp.from_csv(self.csvs()[0])), 1)
+
+    def test_linkedin_row_dropped_when_same_job_has_another_url(self):
+        # The company's own posting wins over the LinkedIn copy, whatever the order.
+        self.run_rows(p("https://www.linkedin.com/jobs/view/111", company="ACME", title="AI  engineer"),
+                      p("https://jobs.lever.co/acme/1"),
+                      p("https://www.linkedin.com/jobs/view/222", company="Beta", title="ML Engineer"))
+        self.assertEqual(self.urls(), ["https://jobs.lever.co/acme/1",
+                                       "https://www.linkedin.com/jobs/view/222"])
+
+    def test_linkedin_row_dropped_when_same_job_already_tracked(self):
+        d = self.root / "postings" / "Acme-1"
+        d.mkdir()
+        (d / "posting.md").write_text(
+            "# Acme: AI Engineer\n- URL: https://jobs.lever.co/acme/1\n- Company: Acme\n- Title: AI Engineer\n",
+            encoding="utf-8")
+        (self.root / "applications.md").write_text(
+            "| 2026-10-01 | Beta | ML Engineer | Remote | postings/Beta-1 | applied | x |\n", encoding="utf-8")
+        _, out = self.run_rows(p("https://www.linkedin.com/jobs/view/111"),
+                               p("https://www.linkedin.com/jobs/view/222", company="beta", title="ML Engineer"))
+        self.assertIn("no new postings", out)
+
+    def test_non_linkedin_rows_never_dropped_by_title(self):
+        # Two boards listing the same title keep both rows: only LinkedIn copies are folded.
+        self.run_rows(p("https://jobs.lever.co/acme/1"), p("https://boards.greenhouse.io/acme/jobs/2"))
+        self.assertEqual(len(rp.from_csv(self.csvs()[0])), 2)
+
     def test_second_run_dedupes_earlier_csv(self):
         self.run_rows(p("https://a.example/1"))
         _, out = self.run_rows(p("https://a.example/1"))

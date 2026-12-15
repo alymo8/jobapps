@@ -105,6 +105,15 @@ class ReadPostingsTest(unittest.TestCase):
         self.assertEqual(n(" https://x.example/a/ "), "https://x.example/a")
         self.assertEqual(n("http://www.X.example/a"), "https://x.example/a")
 
+    def test_normalize_linkedin_job_urls(self):
+        n, want = rp.normalize_url, "https://linkedin.com/jobs/view/4012345678"
+        self.assertEqual(n("https://www.linkedin.com/jobs/view/4012345678/?refId=abc&trackingId=x"), want)
+        self.assertEqual(n("https://ca.linkedin.com/jobs/view/ai-engineer-at-acme-4012345678"), want)
+        self.assertEqual(n("https://www.linkedin.com/jobs/search/?currentJobId=4012345678&keywords=ai"), want)
+        self.assertEqual(n("https://www.linkedin.com/jobs/collections/recommended/?currentJobId=4012345678"), want)
+        # Other LinkedIn pages are left as they are.
+        self.assertEqual(n("https://www.linkedin.com/company/acme/"), "https://linkedin.com/company/acme")
+
     def write_apps(self):
         rows = "".join(f"| 2026-10-19 | b | Co | T | postings/D{i} | {s} | https://s.example/{i} |\n" for i, s in enumerate(STATUSES, 1))
         (self.root / "applications.md").write_text(rows, encoding="utf-8")
