@@ -69,7 +69,7 @@ flowchart LR
 
 ## Setup
 
-Run `/onboard` in Claude Code: it checks your tools, reads your resume, asks a few questions about what you are looking for, writes your six sources (local files, or Claude Docs with `/onboard --docs`) and config, and builds a first resume. `/scan-jobs` and `/weekly-scan` find postings afterwards.
+Run `/onboard` in Claude Code: it checks your tools, reads your resume, asks a few questions about what you are looking for, writes your six sources (local files, or Claude Docs with `/onboard --docs`) and config, and builds a first resume. `/scan-jobs` and `/weekly-scan` find postings afterwards; `/scan-jobs` asks each run whether to also search LinkedIn Jobs in your Chrome, and `/job-shortlist` asks once a week.
 
 ### How onboarding works
 
@@ -119,6 +119,9 @@ flowchart LR
      `/job-shortlist` says to run `/weekly-scan`.
    - `linkedin_premium` (optional): `true` or `false`, the fallback when a LinkedIn run cannot tell
      your plan from the page. Absent: the skill asks you.
+   - `approval_style` (optional): `each` (the full answer table per application) or `quick` (one line per
+     application, one reply approves the listed ones). Absent: `/apply` or `/batch` asks once. Either way
+     nothing is submitted without your OK at the time.
    - `targeting` (optional): `eligible_regions`, `home_city`, `currency`, `phone_country`. Absent:
      no eligibility screen, no city or region preference, amounts in USD with no conversion, and
      Workday asks you for the phone country.

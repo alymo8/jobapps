@@ -104,6 +104,7 @@ Ask in one or two grouped rounds, and only what the material does not settle:
 | deal-breakers (`none` allowed) | profile `## Targeting` `Deal-breakers` |
 | salary floor (`none` allowed) | profile `## Targeting` `Pay floor`: `skip when the top of the posted range is below <amount> <currency>`, or `none` |
 | contact details missing from the resume (name, preferred name, email, phone, location, LinkedIn, GitHub, website) | profile `## Contact` |
+| how to approve applications before they are submitted: `each` (the full answer table per application) or `quick` (one line per application, approved in one reply); either way nothing is submitted without their OK at the time | config `approval_style` |
 
 Every `## Targeting` line needs an answer (`Pay floor` and `Deal-breakers` may be `none`): keep
 asking until each has one. Other unanswered profile fields stay `ASK`, except `Preferred first
@@ -205,13 +206,14 @@ writes.
 
 On a re-run with the Docs kept, skip the creation.
 
-**Config.** Write `config.local.json` (Rules, "Config writes") with exactly two keys:
+**Config.** Write `config.local.json` (Rules, "Config writes") with exactly three keys:
 
 - `sources`: six entries in the table's order. Docs mode: `path`, `doc_url`, `tab_id`; the
   profile entry also `"node_id"` and `"writable": true`. Local mode: `path` and `local_path` =
   `<folder>/<file name>` with forward slashes; the profile entry also `"writable": true`; no
   `doc_url`, `tab_id` or `node_id`.
 - `targeting`: `eligible_regions`, `home_city`, `currency`, `phone_country`.
+- `approval_style`: `each` or `quick`, from the interview.
 
 No other key is written (no `linkedin_premium` or `shortlist`, and none of the retired job-scan
 keys); keys already in the file are kept.

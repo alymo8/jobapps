@@ -72,6 +72,15 @@ Map the request to `list` flags: "top 20" → `--top 20`; "new this week" → `-
 Run with `--table` and print its output as is (the week line, then rank, company, title, location,
 chips, URL). Deadlines in the next 7 days come first, then rank order.
 
+## Weekly LinkedIn question
+
+After showing the shortlist (a show request only; not when another skill runs this one), read
+`discovered/linkedin-log.md` (lines `<YYYY-MM-DD> <yes|no>`, written by `/scan-jobs`). If no line
+falls in the current week (Monday to Sunday), ask once: `The weekly search covers job sites, not
+LinkedIn. Search LinkedIn Jobs for this week now? (yes / no)`. Yes → run `/scan-jobs
+--linkedin-only`; no → append `<today> no` to the log (create it if missing) so the question waits
+for next week ([ADR 0016](../../../knowledge/decisions/0016-optional-weekly-linkedin-job-search.md)).
+
 ## Record applied
 
 Input: a URL, or company + title (from the user's words, or from `postings/<dir>/posting.md` in a flow

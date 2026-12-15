@@ -1,6 +1,6 @@
 # ADR 0013: Minimal onboarding; job search as its own skills
 
-- **Status:** accepted
+- **Status:** accepted; amended by [ADR 0015](0015-approval-style-not-auto-submit.md) (8 interview topics)
 - **Date:** 2026-11-11
 
 Partly supersedes [ADR 0010](0010-onboarding-creates-user-docs-and-shortlist.md) (its onboarding
