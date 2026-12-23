@@ -67,6 +67,10 @@ flowchart LR
     style PAD fill:none,stroke:none,color:transparent
 ```
 
+**After you apply:** `/responses` reads your mailbox for answers (rejections, online assessments,
+interview invitations) and keeps a tracker page with what you have to do, and by when, on top. It
+only reads: it never replies, never opens a link in a mail, and leaves unread mail unread.
+
 ## Setup
 
 Run `/onboard` in Claude Code: it checks your tools, reads your resume, asks a few questions about what you are looking for, writes your six sources (local files, or Claude Docs with `/onboard --docs`) and config, and builds a first resume. `/scan-jobs` and `/weekly-scan` find postings afterwards; `/scan-jobs` asks each run whether to also search LinkedIn Jobs in your Chrome, and `/job-shortlist` asks once a week.
@@ -99,7 +103,7 @@ flowchart LR
 ### Manual setup (fallback)
 
 1. **Prerequisites.** Python 3; `pdflatex` on PATH, or MiKTeX; Chrome with the Claude in Chrome
-   extension (for `/apply`, `/outreach`, `/followup`); the Claude Docs connector, signed in to your
+   extension (for `/apply`, `/outreach`, `/followup`, `/responses`); the Claude Docs connector, signed in to your
    account (Docs only).
 2. **Create your six sources** in Claude Docs, each holding its content in one fenced code
    block (the Mega resume in a `latex` block, the rest in `markdown` blocks), or six local files in
@@ -117,6 +121,8 @@ flowchart LR
      the repo is not set up yet.
    - `shortlist` (optional): `artifact_url` and `title` of your weekly shortlist artifact. Absent:
      `/job-shortlist` says to run `/weekly-scan`.
+   - `tracker` (optional): `artifact_url` and `title` of your application tracker page. Absent:
+     `/responses` creates the page on its first run (it asks first) and writes the key.
    - `linkedin_premium` (optional): `true` or `false`, the fallback when a LinkedIn run cannot tell
      your plan from the page. Absent: the skill asks you.
    - `approval_style` (optional): `each` (the full answer table per application) or `quick` (one line per
@@ -135,8 +141,9 @@ flowchart LR
 
 - [`CLAUDE.md`](CLAUDE.md) — how the workspace is laid out and how to work in it.
 - Local only, not tracked: `applications.md` (status per posting), `postings/` (per-posting
-  folders), `batches/` (`/batch` manifests), `discovered/` (`/scan-jobs` CSVs), `dlq.md`, and the personal source files.
-- [`.claude/skills/`](.claude/skills/) — `/onboard`, `/scan-jobs`, `/weekly-scan`, `/resume`, `/cover-letter`, `/apply`, `/outreach`, `/followup`, `/batch`, `/job-shortlist`.
+  folders), `batches/` (`/batch` manifests), `discovered/` (`/scan-jobs` CSVs), `dlq.md`, `responses.json`
+  (answers by email, from `/responses`), and the personal source files.
+- [`.claude/skills/`](.claude/skills/) — `/onboard`, `/scan-jobs`, `/weekly-scan`, `/resume`, `/cover-letter`, `/apply`, `/outreach`, `/followup`, `/batch`, `/job-shortlist`, `/responses`.
 - [`templates/`](templates/) — generic starting material `/onboard` uses.
 - [`knowledge/`](knowledge/README.md) — what the project knows: research, context, domain docs.
 - [`knowledge/decisions/`](knowledge/decisions/README.md) — decision records.

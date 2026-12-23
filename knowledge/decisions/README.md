@@ -22,3 +22,4 @@ the next number for a new one, never deleted, superseded instead. Template:
 | [0014](0014-region-neutral-shortlist-fields.md) | Region-neutral shortlist fields, old names still read | accepted | 2026-11-11 |
 | [0015](0015-approval-style-not-auto-submit.md) | Approval style (each or quick), never auto-submit | accepted | 2026-12-15 |
 | [0016](0016-optional-weekly-linkedin-job-search.md) | Optional LinkedIn Jobs search, asked each week | accepted | 2026-12-15 |
+| [0017](0017-answers-by-email-own-ledger.md) | Answers by email: own ledger, read-only mailbox, tracker page | accepted | 2026-12-23 |
