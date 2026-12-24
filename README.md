@@ -69,7 +69,8 @@ flowchart LR
 
 **After you apply:** `/responses` reads your mailbox for answers (rejections, online assessments,
 interview invitations) and keeps a tracker page with what you have to do, and by when, on top. It
-only reads: it never replies, never opens a link in a mail, and leaves unread mail unread.
+reads through the Gmail connector, or Gmail in Chrome when you have not connected it, and it only
+reads: it never replies, never opens a link in a mail, and leaves unread mail unread.
 
 ## Setup
 
@@ -103,7 +104,8 @@ flowchart LR
 ### Manual setup (fallback)
 
 1. **Prerequisites.** Python 3; `pdflatex` on PATH, or MiKTeX; Chrome with the Claude in Chrome
-   extension (for `/apply`, `/outreach`, `/followup`, `/responses`); the Claude Docs connector, signed in to your
+   extension (for `/apply`, `/outreach`, `/followup`); for `/responses`, the Gmail connector on the
+   mailbox you apply from (or Gmail open in that Chrome); the Claude Docs connector, signed in to your
    account (Docs only).
 2. **Create your six sources** in Claude Docs, each holding its content in one fenced code
    block (the Mega resume in a `latex` block, the rest in `markdown` blocks), or six local files in

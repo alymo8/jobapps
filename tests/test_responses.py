@@ -4,6 +4,7 @@ import json
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent.parent / "tools"
@@ -254,6 +255,60 @@ class IngestRulesTest(Base):
     def test_without_window_the_last_scan_stays(self):
         self.ingest([], "--window", "2026-03-02..2026-03-10")
         self.assertEqual(self.ingest([event("postings/Acme-1")])["last_scan"], "2026-03-10")
+
+
+class ConnectorTest(Base):
+    """Mail read through a connector: dates carry a zone and every message has an id."""
+
+    def test_zoned_date_becomes_the_local_minute(self):
+        east = timezone(timedelta(hours=-5))
+        self.assertEqual(responses.local_minute("2026-03-05T15:12:44Z", east), "2026-03-05T10:12")
+        self.assertEqual(responses.local_minute("2026-03-05T02:10+01:00", east), "2026-03-04T20:10")
+        self.assertIsNone(responses.local_minute("2026-03-05T10:12", east))
+
+    def test_ingest_stores_a_zoned_date_as_local_time(self):
+        self.ingest([event("postings/Acme-1", date="2026-03-05T15:12:44Z", message="m1")])
+        want = datetime(2026, 3, 5, 15, 12, tzinfo=timezone.utc).astimezone().strftime("%Y-%m-%dT%H:%M")
+        self.assertEqual(self.stage("postings/Acme-1")["events"][0]["date"], want)
+
+    def test_only_the_mail_date_takes_a_zone(self):
+        out = self.ingest([event("postings/Acme-1", "oa", todo="Take it", due="2026-03-12T17:00:00Z")], code=1)
+        self.assertIn("due must be", out["error"])
+
+    def test_two_messages_of_one_thread_in_the_same_minute_are_two_events(self):
+        got = self.ingest([event("postings/Acme-1", message="m1"), event("postings/Acme-1", message="m2")])
+        self.assertEqual(got["added"], 2)
+        self.assertEqual(len(self.stage("postings/Acme-1")["events"]), 2)
+
+    def test_same_message_with_a_corrected_date_is_updated_in_place(self):
+        self.ingest([event("postings/Acme-1", message="m1")])
+        got = self.ingest([event("postings/Acme-1", message="m1", date="2026-03-04T09:05")])
+        self.assertEqual((got["added"], got["updated"]), (0, 1))
+
+    def test_mail_recorded_without_its_id_is_recognised_when_the_id_comes(self):
+        first = self.ingest([event("postings/Acme-1", "oa", todo="Take the test")])
+        todo_id = first["todos"][0]["id"]
+        got = self.ingest([event("postings/Acme-1", "oa", todo="Take the test", message="m1")])
+        self.assertEqual((got["added"], got["updated"]), (0, 1))
+        self.assertEqual([t["id"] for t in got["todos"]], [todo_id])
+        self.assertEqual(self.js("plan")["known_messages"], ["m1"])
+
+    def test_mail_recorded_with_its_id_is_recognised_without_it(self):
+        self.ingest([event("postings/Acme-1", message="m1")])
+        got = self.ingest([event("postings/Acme-1")])
+        self.assertEqual((got["added"], got["updated"], got["unchanged"]), (0, 0, 1))
+        self.assertEqual(self.js("plan")["known_messages"], ["m1"])
+
+    def test_plan_lists_known_messages_in_the_window_and_the_newest_mail_link(self):
+        self.assertEqual(self.js("plan")["last_mail_url"], "")
+        self.ingest([event("postings/Acme-1", message="m1", mail_url="https://mail.example.com/u/2/#all/t1"),
+                     event("postings/Acme-2", date="2026-03-09T08:00", thread="t2", message="m2"),
+                     event("postings/Acme-2", "update", "2026-03-08T08:00", "t3", message="m3",
+                           mail_url="https://mail.example.com/u/2/#all/t3")],
+                    "--window", "2026-03-02..2026-03-10")  # fmt: skip
+        plan = self.js("plan")
+        self.assertEqual(plan["known_messages"], ["m2", "m3"])  # m1 is before the window
+        self.assertEqual(plan["last_mail_url"], "https://mail.example.com/u/2/#all/t3")
 
 
 class UnmatchedTest(Base):

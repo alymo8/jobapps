@@ -10,7 +10,9 @@ gates); without it, nothing here changes.
 
 - Python 3 for `tools/` (stdlib plus PDF rendering libs used by the build scripts).
 - `pdflatex` on PATH, or MiKTeX installed via scoop (`build_resume.py` falls back to it).
-- Chrome with the Claude-in-Chrome extension for `/apply`, `/outreach`, `/followup`, `/responses`.
+- Chrome with the Claude-in-Chrome extension for `/apply`, `/outreach`, `/followup`.
+- The Gmail connector for `/responses`, connected to the mailbox the applications are sent from;
+  without it `/responses` reads Gmail in Chrome.
 - The Claude Docs connector (Docs mode only), signed in to the user's account: skills pull the sources listed in
   `config.local.json` (README "Setup").
 
@@ -48,10 +50,11 @@ python -m py_compile tools/*.py                                  # CI runs this 
 - `/batch` stage 1a.5 scores each posting (`.claude/skills/batch/scoring.md`, `sonnet`) against `## Targeting` in `sources/profile.md` and dead-letters low scores as `LOW-SCORE` before resumes.
 - After each resume build, a fresh `opus` subagent grades it as a recruiter (`.claude/skills/resume/recruiter-review.md`):
   score /10, one improvement pass below 9, then final, low score or not (`/batch` stage 1c; [ADR 0012](knowledge/decisions/0012-recruiter-review-one-pass.md)).
-- `/responses` reads the application mailbox (read-only; Gmail in Chrome, print view so unread mail
-  stays unread) for receipts, rejections, assessments and interviews, keeps them in `responses.json`
-  through `tools/responses.py`, and rebuilds the tracker page, a claude.ai artifact from
-  `templates/tracker/` (URL in `config.local.json` `tracker`) with the to-dos on top
+- `/responses` reads the application mailbox (read-only; the Gmail connector, or Gmail in Chrome
+  through its print view: both leave unread mail unread) for receipts, rejections, assessments and
+  interviews, keeps them in `responses.json` through `tools/responses.py`, and rebuilds the tracker
+  page, a claude.ai artifact from `templates/tracker/` (URL in `config.local.json` `tracker`) with
+  the to-dos on top
   ([ADR 0017](knowledge/decisions/0017-answers-by-email-own-ledger.md)).
 - Per posting: `postings/<Company>-<id>/` holds `posting.md`, the resume `.tex`, `review.md`,
   `application.md`, `cover_letter.md`, `outreach.md`, `changelog.md`.
@@ -114,6 +117,9 @@ python -m py_compile tools/*.py                                  # CI runs this 
 - A rejected application keeps its `applied` status in `applications.md` (the answer lives in
   `responses.json`, plus a `response <date>: rejected` note on the row): before `/followup` or
   `/outreach` on a posting, check `python tools/responses.py list --stage rejected` and tell the user.
+- The Gmail connector never returns mail in Spam (it only counts it) and its `viewUrl` holds the
+  mailbox address: `/responses` reads Spam matches in Chrome and builds its own mail links
+  (`.claude/skills/responses/mail.md`).
 - `tests/test_templates.py` reads a `<word` with no `>` later on its line, in any file under
   `templates/` but the shortlist page, as a split placeholder: in `templates/tracker/index.html`
   keep a space after `<` in JavaScript comparisons.

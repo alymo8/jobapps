@@ -6,7 +6,9 @@ The ledger (responses.json at the repo root, gitignored) holds one entry per sub
 applications.md, plus the mail events the skill recorded for it. An application's stage and its
 open to-dos are never stored: they are computed from its events each time, so correcting an event
 corrects everything derived from it. This file never reads mail and never talks to the network:
-the skill reads the mailbox and hands the events over as JSON. Output is JSON on stdout (`list`
+the skill reads the mailbox and hands the events over as JSON. One mail is one event, known by
+its message id when the skill has one (a mail connector gives it) and by thread and minute
+otherwise, so the same mail read by either route stays one event. Output is JSON on stdout (`list`
 prints Markdown). Errors print {"ok": false, "error": "..."} and exit 1.
 
 Commands (see .claude/skills/responses/SKILL.md):
@@ -46,6 +48,7 @@ SUBMITTED = {"applied", "outreach-ready", "outreach-sent"}
 # These three are also reached by rows that were only messaged, never applied to.
 SUBMITTED_IF_NOTED = {"in-conversation", "no-response", "closed"}
 STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$")
+ZONED = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})$")
 POSTING_URL = re.compile(
     r"^(?:- URL:|apply_url:|posting_url:|\*\*Apply URL:\*\*)\s*(https?://\S+)", re.M | re.I
 )
@@ -65,8 +68,23 @@ def norm(text):
     return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
 
-def stamp(value, field):
-    """A date (YYYY-MM-DD) or a date and time (YYYY-MM-DDTHH:MM), checked."""
+def local_minute(value, zone=None):
+    """A time with a zone (2026-03-05T15:12:44Z, as a mail connector gives it) as the wall-clock
+    minute in `zone` (this computer's when None); None when `value` is not such a time."""
+    found = ZONED.match(value) if isinstance(value, str) else None
+    if not found:
+        return None
+    try:
+        moment = datetime.fromisoformat(found[1] + ":00" + ("+00:00" if found[2] == "Z" else found[2]))
+    except ValueError:
+        return None
+    return moment.astimezone(zone).strftime("%Y-%m-%dT%H:%M")
+
+
+def stamp(value, field, zoned=False):
+    """A date (YYYY-MM-DD) or a date and time (YYYY-MM-DDTHH:MM), checked. With `zoned`, a time
+    that carries a zone is accepted too and stored as this computer's wall-clock minute."""
+    value = (local_minute(value) if zoned else None) or value
     if not isinstance(value, str) or not STAMP.match(value):
         raise Fail(f"{field} must be YYYY-MM-DD or YYYY-MM-DDTHH:MM, got {value!r}")
     try:
@@ -267,7 +285,7 @@ def clean_event(raw, ledger, rows, root):
     kind = raw.get("kind")
     if kind not in KINDS:
         raise Fail(f"kind must be one of {', '.join(KINDS)}; got {kind!r}")
-    event = {"date": stamp(raw.get("date"), "date"), "kind": kind}
+    event = {"date": stamp(raw.get("date"), "date", zoned=True), "kind": kind}
     summary = str(raw.get("summary") or "").strip()
     if not summary:
         raise Fail("summary is required (one line, facts from the mail only)")
@@ -278,7 +296,7 @@ def clean_event(raw, ledger, rows, root):
     if not thread:
         raise Fail("thread is required (the mail thread's id, or its link)")
     event["thread"] = thread
-    for field in ("from", "subject", "mail_url", "todo", "closes"):
+    for field in ("message", "from", "subject", "mail_url", "todo", "closes"):
         value = str(raw.get(field) or "").strip()
         if value:
             event[field] = value
@@ -294,7 +312,8 @@ def clean_event(raw, ledger, rows, root):
     if "closes" in event and kind != "done":
         raise Fail("closes is only for a done event")
     event["source"] = "mail"
-    event["id"] = hashlib.sha1(f"{thread}|{event['date']}".encode()).hexdigest()[:12]
+    identity = event.get("message") or event["date"]
+    event["id"] = hashlib.sha1(f"{thread}|{identity}".encode()).hexdigest()[:12]
 
     apps, create = ledger["applications"], {}
     dirs = raw.get("dir")
@@ -324,9 +343,25 @@ def clean_event(raw, ledger, rows, root):
     return keys, event, create
 
 
+def same_mail(old, new):
+    """One mail read twice. Both readings carry its message id, or one of them (the browser's)
+    has only the thread and the minute."""
+    if old["id"] == new["id"]:
+        return True
+    if old.get("source") != "mail" or old["thread"] != new["thread"]:
+        return False
+    if old.get("message") and new.get("message"):
+        return old["message"] == new["message"]
+    return old["date"] == new["date"]
+
+
 def upsert(app, event):
     for i, old in enumerate(app["events"]):
-        if old["id"] == event["id"]:
+        if same_mail(old, event):
+            # The first id stays: a `done` event may name it in `closes`.
+            event = {**event, "id": old["id"]}
+            if old.get("message"):
+                event["message"] = old["message"]
             if old == event:
                 return "unchanged"
             app["events"][i] = event
@@ -397,14 +432,21 @@ def cmd_plan(a):
         if state["stage"] not in ENDED and app["company"] not in companies:
             companies.append(app["company"])
     sweep = [companies[i:i + SWEEP_BATCH] for i in range(0, len(companies), SWEEP_BATCH)]
-    known = {}
+    known, messages, linked = {}, set(), None
     for app in apps.values():
         for e in app["events"]:
-            if e.get("source") == "mail" and (not since or e["date"][:10] >= since):
+            if e.get("source") != "mail":
+                continue
+            if e.get("mail_url") and (linked is None or e["date"] > linked["date"]):
+                linked = e
+            if not since or e["date"][:10] >= since:
                 known[e["thread"]] = max(known.get(e["thread"], ""), e["date"])
+                if e.get("message"):
+                    messages.add(e["message"])
     return {"ok": True, "today": now[:10], "since": since, "last_scan": ledger["last_scan"],
             "new_applications": added, "applications": listing, "sweep": sweep,
-            "known_threads": known}  # fmt: skip
+            "known_threads": known, "known_messages": sorted(messages),
+            "last_mail_url": linked["mail_url"] if linked else ""}  # fmt: skip
 
 
 def cmd_ingest(a):
