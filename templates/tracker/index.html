@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Application tracker</title>
+<meta name="claude:search" content="A tracker for job applications after they are sent. It lists what needs doing first, such as online assessments with their deadlines and interviews to schedule, then every application by stage: in progress, waiting or rejected. A read-only dashboard with a to-do list, stage chips and a history of the emails received for each application.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: what needs doing on top (to-do cards sorted by date), then every application in stage tabs.
+   Same tokens and faces as the weekly shortlist page, so the two read as one set. */
+:root{
+  --bg:#f5f7f8; --surface:#ffffff; --ink:#14212b; --muted:#5b6b78; --line:#dbe2e7;
+  --accent:#1f5fd1; --accent-ink:#ffffff; --accent-soft:#e3ecfb;
+  --new:#17794a; --new-soft:#dff3e8; --pri:#9a5a00; --pri-soft:#fbefd9;
+  --warn:#b42318; --warn-soft:#fbe4e1; --live:#6a7480; --live-soft:#eceff2;
+  --f-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"Public Sans",ui-sans-serif,system-ui,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f161c; --surface:#16202a; --ink:#e6edf2; --muted:#93a3b1; --line:#26333f;
+  --accent:#7aa7ff; --accent-ink:#0b1320; --accent-soft:#1b2a44;
+  --new:#5fd39a; --new-soft:#123326; --pri:#f0b45a; --pri-soft:#3a2a10;
+  --warn:#ff8a7a; --warn-soft:#3d1a16; --live:#a3adb8; --live-soft:#232d37; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f161c; --surface:#16202a; --ink:#e6edf2; --muted:#93a3b1; --line:#26333f;
+  --accent:#7aa7ff; --accent-ink:#0b1320; --accent-soft:#1b2a44;
+  --new:#5fd39a; --new-soft:#123326; --pri:#f0b45a; --pri-soft:#3a2a10;
+  --warn:#ff8a7a; --warn-soft:#3d1a16; --live:#a3adb8; --live-soft:#232d37; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+a{color:var(--accent);text-underline-offset:2px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 16px 64px;display:grid;gap:24px}
+header{display:grid;gap:4px}
+h1{font-family:var(--f-display);font-weight:700;font-size:clamp(26px,4vw,36px);line-height:1.1;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h2{font-family:var(--f-display);font-weight:600;font-size:20px;line-height:1.2;margin:0;text-wrap:balance}
+.sub{color:var(--muted);margin:0}
+section{display:grid;gap:12px}
+
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.stat b{display:block;font-family:var(--f-mono);font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.stat span{color:var(--muted);font-size:13px}
+.stat.hot{border-color:var(--pri);background:var(--pri-soft)}
+.stat.hot b,.stat.hot span{color:var(--pri)}
+
+.todos{display:grid;gap:10px}
+.todo{display:grid;grid-template-columns:minmax(150px,210px) 1fr;gap:6px 18px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--live);border-radius:10px;padding:14px 16px}
+.todo.overdue{border-left-color:var(--warn)}
+.todo.soon{border-left-color:var(--pri)}
+.todo.scheduled{border-left-color:var(--accent)}
+.todo .when{display:grid;gap:2px;align-content:start}
+.todo .when b{font-family:var(--f-display);font-size:17px;line-height:1.25}
+.todo.overdue .when b{color:var(--warn)}
+.todo.soon .when b{color:var(--pri)}
+.todo .when span{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.todo .what{display:grid;gap:4px;min-width:0}
+.todo .who{font-weight:600;overflow-wrap:anywhere}
+.todo .who span{font-weight:400;color:var(--muted)}
+.todo p{margin:0;overflow-wrap:anywhere}
+.todo .links{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:14px}
+@media (max-width:560px){.todo{grid-template-columns:1fr}}
+
+.chip{display:inline-block;font-size:12.5px;font-weight:600;line-height:1;padding:5px 8px;border-radius:999px;white-space:nowrap;background:var(--live-soft);color:var(--live)}
+.c-interview{background:var(--accent-soft);color:var(--accent)}
+.c-oa{background:var(--pri-soft);color:var(--pri)}
+.c-offer{background:var(--new-soft);color:var(--new)}
+.c-rejected{background:var(--warn-soft);color:var(--warn)}
+.c-plain{background:none;border:1px solid var(--line);color:var(--muted)}
+
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;justify-content:space-between;border-bottom:1px solid var(--line)}
+nav.tabs{display:flex;gap:4px;flex-wrap:wrap}
+nav.tabs button{font:inherit;font-weight:600;background:none;border:0;color:var(--muted);padding:9px 12px;border-bottom:2px solid transparent;cursor:pointer;margin-bottom:-1px}
+nav.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent)}
+nav.tabs button .n{font-family:var(--f-mono);font-weight:400;font-size:12px;margin-left:6px;color:var(--muted)}
+input[type=search]{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin-bottom:8px;width:min(260px,100%)}
+
+.apps{display:grid;gap:8px}
+.app{display:grid;grid-template-columns:116px minmax(0,1.1fr) minmax(0,1.4fr);gap:6px 16px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.app .tags{display:flex;flex-wrap:wrap;gap:6px}
+.app .name{display:grid;gap:2px;min-width:0}
+.app .name b{overflow-wrap:anywhere}
+.app .name a,.app .name .role{overflow-wrap:anywhere}
+.app .meta{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.app .news{display:grid;gap:4px;min-width:0;font-size:14px}
+.app .news p{margin:0;overflow-wrap:anywhere}
+.app .news .date{font-family:var(--f-mono);font-size:12.5px;color:var(--muted)}
+details{font-size:14px}
+summary{cursor:pointer;color:var(--muted);width:fit-content}
+.hist{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.hist li{display:grid;grid-template-columns:86px 1fr;gap:10px;overflow-wrap:anywhere}
+.hist .date{font-family:var(--f-mono);font-size:12.5px;color:var(--muted);padding-top:2px}
+@media (max-width:720px){.app{grid-template-columns:1fr}}
+
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:18px;color:var(--muted)}
+.src{color:var(--muted);font-size:13px;margin:0;max-width:70ch}
+code{font-family:var(--f-mono);font-size:.92em}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Application tracker</h1>
+    <p class="sub" id="sub">Loading…</p>
+  </header>
+  <section class="stats" id="stats" aria-label="Applications in numbers"></section>
+  <section aria-labelledby="h-todo">
+    <h2 id="h-todo">To do</h2>
+    <div class="todos" id="todos"></div>
+  </section>
+  <section id="lookbox" aria-labelledby="h-look" hidden>
+    <h2 id="h-look">Mail to sort out</h2>
+    <p class="sub">Each of these emails is from a company you sent several applications to, and does not say which one it is about. Tell Claude Code which application it belongs to.</p>
+    <div class="apps" id="look"></div>
+  </section>
+  <section aria-labelledby="h-apps">
+    <h2 id="h-apps">Applications</h2>
+    <div class="bar">
+      <nav class="tabs" role="tablist" id="tabs" aria-label="Stage"></nav>
+      <input type="search" id="q" placeholder="Filter by company or role" aria-label="Filter by company or role">
+    </div>
+    <div class="apps" id="apps"></div>
+  </section>
+  <p class="src">Read-only. Run <code>/responses</code> in Claude Code to read new mail and update this page. To close a to-do yourself, tell Claude Code it is done.</p>
+</div>
+
+<script>
+(function(){
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const web=u=>/^https:\/\//.test(u||"")?u:"";
+const STAGE={offer:"Offer",interview:"Interview",oa:"Assessment",pending:"Waiting",rejected:"Rejected",withdrawn:"Withdrawn"};
+const KIND={oa:"Assessment",interview:"Interview",offer:"Offer",action:"Reply needed",update:"Update",receipt:"Receipt",rejection:"Rejection",withdrawn:"Withdrawn",done:"Done",other:"Other"};
+const TABS=[["in-progress","In progress",a=>["offer","interview","oa"].includes(a.stage)],["waiting","Waiting",a=>a.stage==="pending"],["rejected","Rejected",a=>a.stage==="rejected"||a.stage==="withdrawn"],["all","All",()=>true]];
+let data=null, tab=(location.hash||"").slice(1), q="";
+
+/* Comparisons keep a space after "<": tests/test_templates.py reads "<word" with no ">" after it as a split placeholder.
+   Dates are local wall-clock stamps, YYYY-MM-DD or YYYY-MM-DDTHH:MM; a bare date means the end of that day. */
+function at(s){const [d,t]=String(s).split("T");const [y,m,dd]=d.split("-").map(Number);const [h,mi]=(t||"23:59").split(":").map(Number);return new Date(y,m-1,dd,h,mi)}
+function dayDiff(s,now){const a=at(s);return Math.round((new Date(a.getFullYear(),a.getMonth(),a.getDate())-new Date(now.getFullYear(),now.getMonth(),now.getDate()))/864e5)}
+function day(s,now){if(!s)return "";const a=at(s);const o={weekday:"short",day:"numeric",month:"short"};if(a.getFullYear()!==now.getFullYear())o.year="numeric";
+  return a.toLocaleDateString("en-GB",o)+(String(s).includes("T")?", "+String(s).split("T")[1]:"")}
+function rel(n){return n===0?"today":n===1?"tomorrow":n===-1?"yesterday":n>0?`in ${n} days`:`${-n} days ago`}
+
+function todoList(now){
+  const out=[];
+  for(const a of data.applications) for(const t of a.todos||[]){
+    let state="open", key=now.getTime()+864e5; /* no date: ranked as if due in a day, after what is due sooner */
+    if(t.when){ if(at(t.when) < now) continue; state="scheduled"; key=at(t.when).getTime() }
+    else if(t.due){ const n=dayDiff(t.due,now); state=at(t.due) < now?"overdue":n<=2?"soon":"open"; key=at(t.due).getTime() }
+    out.push({a,t,state,key});
+  }
+  return out.sort((x,y)=>(x.key > y.key)-(x.key < y.key)||x.a.company.localeCompare(y.a.company));
+}
+function todoCard({a,t,state},now){
+  let head, sub="";
+  if(t.when){head=day(t.when,now);sub=rel(dayDiff(t.when,now))}
+  else if(t.due){const n=dayDiff(t.due,now);
+    head=state==="overdue"?(n===0?"Deadline passed today":`Overdue by ${-n} day${n===-1?"":"s"}`):n===0?"Due today":n===1?"Due tomorrow":`Due in ${n} days`;sub=day(t.due,now)}
+  else head="No deadline";
+  const mail=web(t.mail), post=web(a.url);
+  return `<article class="todo ${state}"><div class="when"><b>${esc(head)}</b><span>${esc(sub)}</span></div>
+    <div class="what"><div class="who">${esc(a.company)} <span>· ${esc(a.role||"role not named")}</span></div><p>${esc(t.text)}</p>
+    <div class="links"><span class="chip c-${esc(t.kind)}">${esc(KIND[t.kind]||t.kind)}</span>${a.tracked?"":'<span class="chip c-plain">Not in your applications list</span>'}
+    ${mail?`<a href="${esc(mail)}" target="_blank" rel="noopener">Open the email</a>`:""}${post?`<a href="${esc(post)}" target="_blank" rel="noopener">Posting</a>`:""}</div></div></article>`;
+}
+function history(a,now){
+  if(!(a.events||[]).length) return "";
+  return `<details><summary>${a.events.length} email${a.events.length===1?"":"s"}</summary><ul class="hist">${a.events.map(e=>{const m=web(e.mail);
+    return `<li><span class="date">${esc(day(e.date.slice(0,10),now))}</span><span><b>${esc(KIND[e.kind]||e.kind)}</b>${e.from?` · ${esc(e.from)}`:""}<br>${esc(e.summary)}${m?` <a href="${esc(m)}" target="_blank" rel="noopener">Open</a>`:""}</span></li>`}).join("")}</ul></details>`;
+}
+function appRow(a,now){
+  const last=(a.events||[])[0], post=web(a.url);
+  const waited=a.applied?-dayDiff(a.applied,now):null;
+  const meta=[a.location, a.applied?`applied ${day(a.applied,now)}${a.stage==="pending"&&waited>0?` · ${waited} day${waited===1?"":"s"} ago`:""}`:""].filter(Boolean).join(" · ");
+  return `<article class="app"><div class="tags"><span class="chip c-${esc(a.stage)}">${esc(STAGE[a.stage]||a.stage)}</span>${a.tracked||a.needs_look?"":'<span class="chip c-plain">Not in your list</span>'}</div>
+    <div class="name"><b>${esc(a.company)}</b>${post?`<a href="${esc(post)}" target="_blank" rel="noopener">${esc(a.role||"Posting")}</a>`:`<span class="role">${esc(a.role||"Role not named")}</span>`}<span class="meta">${esc(meta)}</span></div>
+    <div class="news">${last?`<p><span class="date">${esc(day(last.date.slice(0,10),now))}</span> ${esc(last.summary)}</p>`:`<p class="meta">${a.stage==="pending"?"No email yet, not even a receipt.":""}</p>`}${history(a,now)}</div></article>`;
+}
+
+function render(){
+  const now=new Date(), apps=data.applications, tracked=apps.filter(a=>!a.needs_look), loose=apps.filter(a=>a.needs_look);
+  const todos=todoList(now), n=s=>tracked.filter(a=>a.stage===s).length;
+  $("#sub").textContent=data.last_scan?`Inbox read through ${day(data.last_scan,now)} · ${tracked.length} application${tracked.length===1?"":"s"} · mail since ${day(data.mail_since||data.last_scan,now)}`:"No inbox scan yet. Run /responses in Claude Code to fill this page.";
+  $("#stats").innerHTML=[["To do",todos.length,todos.length>0],["Interview",n("interview")],["Assessment",n("oa")],["Offer",n("offer")],["Waiting",n("pending")],["Rejected",n("rejected")+n("withdrawn")]]
+    .map(([l,v,hot])=>`<div class="stat${hot?" hot":""}"><b>${v}</b><span>${l}</span></div>`).join("");
+  $("#todos").innerHTML=todos.length?todos.map(t=>todoCard(t,now)).join(""):`<div class="empty">Nothing to do right now. Assessments, interviews and requests for a reply show up here after the next inbox scan.</div>`;
+  $("#lookbox").hidden=!loose.length;
+  $("#look").innerHTML=loose.map(a=>appRow(a,now)).join("");
+  if(!TABS.some(t=>t[0]===tab)) tab=tracked.some(TABS[0][2])?"in-progress":"waiting";
+  $("#tabs").innerHTML=TABS.map(([k,l,f])=>`<button role="tab" aria-selected="${k===tab}" data-k="${k}">${l}<span class="n">${tracked.filter(f).length}</span></button>`).join("");
+  $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.k;render();try{location.hash=tab}catch(e){}});
+  const f=TABS.find(t=>t[0]===tab)[2], words=q.toLowerCase().split(/\s+/).filter(Boolean);
+  const rank={offer:0,interview:1,oa:2,pending:3,rejected:4,withdrawn:5};
+  const rows=tracked.filter(f).filter(a=>words.every(w=>(a.company+" "+a.role).toLowerCase().includes(w)))
+    .sort((x,y)=>rank[x.stage]-rank[y.stage]||(x.stage==="pending"?String(x.applied).localeCompare(String(y.applied)):String(y.since).localeCompare(String(x.since)))||x.company.localeCompare(y.company));
+  $("#apps").innerHTML=rows.length?rows.map(a=>appRow(a,now)).join(""):`<div class="empty">${tracked.length?(words.length?"No application matches that filter.":"Nothing at this stage."):"No applications yet."}</div>`;
+}
+$("#q").addEventListener("input",e=>{q=e.target.value;render()});
+addEventListener("hashchange",()=>{tab=(location.hash||"").slice(1);if(data)render()});
+fetch("data/applications.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(d=>{data=d;data.applications=data.applications||[];render()})
+  .catch(()=>{$("#sub").textContent="The tracker data could not be loaded. Reload the page; if it stays empty, run /responses in Claude Code to publish it again."});
+})();
+</script>
+</body>
+</html>

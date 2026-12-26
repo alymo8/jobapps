@@ -11,6 +11,8 @@ gates); without it, nothing here changes.
 - Python 3 for `tools/` (stdlib plus PDF rendering libs used by the build scripts).
 - `pdflatex` on PATH, or MiKTeX installed via scoop (`build_resume.py` falls back to it).
 - Chrome with the Claude-in-Chrome extension for `/apply`, `/outreach`, `/followup`.
+- The Gmail connector for `/responses`, connected to the mailbox the applications are sent from;
+  without it `/responses` reads Gmail in Chrome.
 - The Claude Docs connector (Docs mode only), signed in to the user's account: skills pull the sources listed in
   `config.local.json` (README "Setup").
 
@@ -24,6 +26,7 @@ python tools/discover.py --input <rows.json> [--exclude <list>] [--location <kw>
 python tools/pull_sources.py <downloaded.md> <target>                      # doc code block -> sources/ (see .claude/skills/pull-sources.md)
 python tools/pull_sources.py --local <local file> <target>             # local source file -> sources/
 python -I tools/shortlist.py list --keys <decision_keys.py> --rows <latest.json> --decisions <dir> --top 10 --table  # see job-shortlist skill
+python tools/responses.py list [--todo | --stage rejected]                  # answers by email per application (see responses skill)
 python -m unittest discover -s tests -v                                     # unit tests (CI runs them)
 python -m py_compile tools/*.py                                  # CI runs this and the tests
 ```
@@ -47,10 +50,17 @@ python -m py_compile tools/*.py                                  # CI runs this 
 - `/batch` stage 1a.5 scores each posting (`.claude/skills/batch/scoring.md`, `sonnet`) against `## Targeting` in `sources/profile.md` and dead-letters low scores as `LOW-SCORE` before resumes.
 - After each resume build, a fresh `opus` subagent grades it as a recruiter (`.claude/skills/resume/recruiter-review.md`):
   score /10, one improvement pass below 9, then final, low score or not (`/batch` stage 1c; [ADR 0012](knowledge/decisions/0012-recruiter-review-one-pass.md)).
+- `/responses` reads the application mailbox (read-only; the Gmail connector, or Gmail in Chrome
+  through its print view: both leave unread mail unread) for receipts, rejections, assessments and
+  interviews, keeps them in `responses.json` through `tools/responses.py`, and rebuilds the tracker
+  page, a claude.ai artifact from `templates/tracker/` (URL in `config.local.json` `tracker`) with
+  the to-dos on top
+  ([ADR 0017](knowledge/decisions/0017-answers-by-email-own-ledger.md)).
 - Per posting: `postings/<Company>-<id>/` holds `posting.md`, the resume `.tex`, `review.md`,
   `application.md`, `cover_letter.md`, `outreach.md`, `changelog.md`.
 - Trackers: `applications.md` (one row per posting, updated in place), `dlq.md`
-  (postings that couldn't be processed), `batches/<timestamp>-<mode>/manifest.md`.
+  (postings that couldn't be processed), `responses.json` (mail events per application; stage and
+  to-dos are computed from them), `batches/<timestamp>-<mode>/manifest.md`.
 
 ## Conventions
 
@@ -70,7 +80,7 @@ python -m py_compile tools/*.py                                  # CI runs this 
 - Everything written about the user must be truth-checked against the source files above.
 - The repo holds only the setup (skills, tools, docs). Personal sources, `sources/`,
   `postings/`, `batches/`, `discovered/`, `archive/`, `config.local.json`, `.personal-terms` and the
-  trackers are local-only and gitignored;
+  trackers (`responses.json` included) are local-only and gitignored;
   never commit them.
 
 ## Gotchas
@@ -104,6 +114,15 @@ python -m py_compile tools/*.py                                  # CI runs this 
   `shortlist.py` treats a missing directory as no decisions. Its saved files carry no `version`
   (only the tool's result text shows `version N`), so `shortlist.py doc --existing` and `pending-plan`
   take it as `--version` and fail rather than emit `if_version: null`.
+- A rejected application keeps its `applied` status in `applications.md` (the answer lives in
+  `responses.json`, plus a `response <date>: rejected` note on the row): before `/followup` or
+  `/outreach` on a posting, check `python tools/responses.py list --stage rejected` and tell the user.
+- The Gmail connector never returns mail in Spam (it only counts it) and its `viewUrl` holds the
+  mailbox address: `/responses` reads Spam matches in Chrome and builds its own mail links
+  (`.claude/skills/responses/mail.md`).
+- `tests/test_templates.py` reads a `<word` with no `>` later on its line, in any file under
+  `templates/` but the shortlist page, as a split placeholder: in `templates/tracker/index.html`
+  keep a space after `<` in JavaScript comparisons.
 - Git Bash heredocs turn `\\` into `\`: write LaTeX with the Write/Edit tools, not `cat <<EOF`.
 - Testing local mode end to end (scheduled task, auditing a run): [knowledge/technical/local-mode-testing.md](knowledge/technical/local-mode-testing.md).
 - The Artifact tool publishes only files under the session's working directory or scratchpad: from a
